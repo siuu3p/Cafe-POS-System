@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { eq } from "drizzle-orm";
 import { db, employeesTable } from "@workspace/db";
-import { isDemoEmployee } from "../lib/demo";
+import { isDemoEmployee, isDemoLocked } from "../lib/demo";
 
 export type EmployeeContext = {
   id: string;
@@ -40,7 +40,7 @@ export async function requireEmployee(
     .where(eq(employeesTable.id, employeeId))
     .limit(1);
 
-  if (!employee || !employee.isActive) {
+  if (!employee || !employee.isActive || isDemoLocked(employee.id)) {
     res.clearCookie("pos_session", { path: "/api" });
     res.status(401).json({ error: "Your session is no longer active." });
     return;

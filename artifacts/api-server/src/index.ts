@@ -1,5 +1,5 @@
 import app from "./app";
-import { clearOldDemoOrders, disableDemoEmployee, ensureDemoEmployee, isDemoEnabled } from "./lib/demo";
+import { clearOldDemoOrders, ensureDemoEmployee } from "./lib/demo";
 import { logger } from "./lib/logger";
 import { retryPendingWebhookEvents } from "./lib/webhooks";
 
@@ -18,8 +18,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 async function maintainDemo(): Promise<void> {
-  if (isDemoEnabled()) await ensureDemoEmployee();
-  else await disableDemoEmployee();
+  await ensureDemoEmployee();
   await clearOldDemoOrders();
 }
 

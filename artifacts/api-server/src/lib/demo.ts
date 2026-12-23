@@ -49,12 +49,12 @@ export async function ensureDemoEmployee(): Promise<boolean> {
   return true;
 }
 
-/** Locks the demo account when DEMO_MODE is off, which also ends its sessions. */
-export async function disableDemoEmployee(): Promise<void> {
-  await db
-    .update(employeesTable)
-    .set({ isActive: false })
-    .where(eq(employeesTable.id, DEMO_EMPLOYEE_ID));
+/**
+ * True for the demo account while the demo is off. Checked in code instead of
+ * stored, so a second server on the same database can't switch the demo off.
+ */
+export function isDemoLocked(employeeId: string): boolean {
+  return isDemoEmployee(employeeId) && !isDemoEnabled();
 }
 
 /** Deletes old orders placed by demo visitors. No other orders are touched. */

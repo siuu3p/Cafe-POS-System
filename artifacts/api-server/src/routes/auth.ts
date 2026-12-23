@@ -17,7 +17,7 @@ import {
   SetupAdministratorResponse,
 } from "@workspace/api-zod";
 import { requireEmployee } from "../middlewares/pos-auth";
-import { DEMO_EMPLOYEE_ID, DEMO_NAME, DEMO_PIN, ensureDemoEmployee, isDemoEmployee } from "../lib/demo";
+import { DEMO_EMPLOYEE_ID, DEMO_NAME, DEMO_PIN, ensureDemoEmployee, isDemoEmployee, isDemoLocked } from "../lib/demo";
 import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "../lib/login-limit";
 import { hashPin, verifyPin } from "../lib/pin";
 
@@ -51,7 +51,7 @@ router.get("/auth/staff", async (_req, res): Promise<void> => {
     .from(employeesTable)
     .where(eq(employeesTable.isActive, true))
     .orderBy(employeesTable.fullName);
-  res.json(GetStaffOptionsResponse.parse(staff));
+  res.json(GetStaffOptionsResponse.parse(staff.filter((person) => !isDemoLocked(person.id))));
 });
 
 router.get("/auth/demo", async (_req, res): Promise<void> => {
@@ -126,6 +126,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   if (
     !employee ||
     !employee.isActive ||
+    isDemoLocked(employee.id) ||
     !verifyPin(parsed.data.posPin, employee.posPinHash)
   ) {
     // The demo PIN is public, so there is nothing to guess. Never lock visitors out of it.
