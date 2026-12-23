@@ -4,6 +4,8 @@ A full-stack point-of-sale app for small cafés: staff checkout, customer loyalt
 
 **Live demo:** [cafe-pos-7xli.onrender.com](https://cafe-pos-7xli.onrender.com/) (hosted on Render's free tier, so the first load can take up to a minute)
 
+Click **Try the demo** on the sign-in screen to open it as a barista, place an order and refund it. No PIN needed. Admin screens are in the screenshots below.
+
 > Built by Dennis Dionisio with AI assistance in Replit. I planned the features, directed the build, worked on it locally, and tested and deployed the app.
 
 Screenshots use sample data (made-up products, customers, and orders).
