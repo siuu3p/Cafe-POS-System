@@ -10,10 +10,12 @@ import {
   UpdateEmployeeResponse,
 } from "@workspace/api-zod";
 import { requireAdmin, requireEmployee } from "../middlewares/pos-auth";
+import { isDemoEmployee } from "../lib/demo";
 import { hashPin } from "../lib/pin";
 
 const router: IRouter = Router();
-router.use(requireEmployee, requireAdmin);
+// Scoped to this path: without it, the admin check also runs for every router mounted after this one.
+router.use("/employees", requireEmployee, requireAdmin);
 
 function employeeDto(employee: typeof employeesTable.$inferSelect) {
   return {
@@ -71,6 +73,11 @@ router.patch("/employees/:id", async (req, res): Promise<void> => {
     .limit(1);
   if (!target) {
     res.status(404).json({ error: "Employee not found." });
+    return;
+  }
+
+  if (isDemoEmployee(target.id)) {
+    res.status(409).json({ error: "The demo account is managed by the DEMO_MODE setting." });
     return;
   }
 

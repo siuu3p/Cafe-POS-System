@@ -1,4 +1,5 @@
 import app from "./app";
+import { clearOldDemoOrders, disableDemoEmployee, ensureDemoEmployee, isDemoEnabled } from "./lib/demo";
 import { logger } from "./lib/logger";
 import { retryPendingWebhookEvents } from "./lib/webhooks";
 
@@ -16,6 +17,18 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+async function maintainDemo(): Promise<void> {
+  if (isDemoEnabled()) await ensureDemoEmployee();
+  else await disableDemoEmployee();
+  await clearOldDemoOrders();
+}
+
+function runDemoMaintenance(): void {
+  void maintainDemo().catch((error: unknown) => {
+    logger.error({ err: error }, "Unable to maintain the demo account");
+  });
+}
+
 app.listen(port, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
@@ -26,6 +39,8 @@ app.listen(port, (err) => {
   void retryPendingWebhookEvents().catch((error: unknown) => {
     logger.error({ err: error }, "Unable to retry pending order webhooks");
   });
+  runDemoMaintenance();
+  setInterval(runDemoMaintenance, 10 * 60_000).unref();
   setInterval(() => {
     void retryPendingWebhookEvents().catch((error: unknown) => {
       logger.error({ err: error }, "Unable to retry pending order webhooks");

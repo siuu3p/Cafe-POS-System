@@ -10,7 +10,7 @@ import {
   UpdateCustomerParams,
   UpdateCustomerResponse,
 } from "@workspace/api-zod";
-import { requireEmployee } from "../middlewares/pos-auth";
+import { blockDemo, requireEmployee } from "../middlewares/pos-auth";
 
 const router: IRouter = Router();
 router.use(requireEmployee);
@@ -37,7 +37,7 @@ router.get("/customers", async (req, res): Promise<void> => {
   res.json(ListCustomersResponse.parse(customers.map(customerDto)));
 });
 
-router.post("/customers", async (req, res): Promise<void> => {
+router.post("/customers", blockDemo, async (req, res): Promise<void> => {
   const parsed = CreateCustomerBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -61,7 +61,7 @@ router.post("/customers", async (req, res): Promise<void> => {
   }
 });
 
-router.patch("/customers/:id", async (req, res): Promise<void> => {
+router.patch("/customers/:id", blockDemo, async (req, res): Promise<void> => {
   const params = UpdateCustomerParams.safeParse(req.params);
   const parsed = UpdateCustomerBody.safeParse(req.body);
   if (!params.success) {

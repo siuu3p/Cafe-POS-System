@@ -10,7 +10,7 @@ import {
   ChevronRight, CircleDollarSign, LockKeyhole,
 } from 'lucide-react';
 import {
-  useHealthCheck, useGetSetupStatus, useGetStaffOptions, useSetupAdministrator,
+  useHealthCheck, useGetSetupStatus, useGetStaffOptions, useGetDemoAccess, useSetupAdministrator,
   useLoginEmployee, useGetCurrentSession, useLogoutEmployee, useListEmployees,
   useCreateEmployee, useUpdateEmployee, useListProducts, useCreateProduct,
   useUpdateProduct, useListModifiers, useCreateModifier, useUpdateModifier,
@@ -34,6 +34,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import NotFound from '@/pages/not-found';
 
 const queryClient = new QueryClient();
+const useIsDemo = () => useGetCurrentSession({ query: { retry: false, queryKey: getGetCurrentSessionQueryKey() } }).data?.isDemo ?? false;
 const money = (value = 0) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 const shortDate = (value: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
 const initials = (name = '') => name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase();
@@ -70,6 +71,7 @@ function FormInput({ id, label, type = 'text', placeholder, value, onChange, req
 function AuthScreen({ needsSetup }: { needsSetup: boolean }) {
   const qc = useQueryClient();
   const staffQuery = useGetStaffOptions();
+  const demo = useGetDemoAccess().data?.account;
   const setup = useSetupAdministrator();
   const login = useLoginEmployee();
   const [staffId, setStaffId] = useState('');
@@ -88,7 +90,12 @@ function AuthScreen({ needsSetup }: { needsSetup: boolean }) {
   const submitLogin = (event: React.FormEvent) => {
     event.preventDefault(); setError('');
     if (!staffId || pin.length !== 4) { setError('Choose your name and enter your four-digit PIN.'); return; }
-    login.mutate({ data: { employeeId: staffId, posPin: pin } }, { onSuccess: refreshSession, onError: () => setError('That PIN did not match. Please try again.') });
+    login.mutate({ data: { employeeId: staffId, posPin: pin } }, { onSuccess: refreshSession, onError: (cause) => setError((cause as { status?: number }).status === 429 ? 'Too many wrong PINs. Try again in 15 minutes.' : 'That PIN did not match. Please try again.') });
+  };
+  const tryDemo = () => {
+    if (!demo) return;
+    setError(''); setStaffId(demo.employeeId); setPin(demo.posPin);
+    login.mutate({ data: { employeeId: demo.employeeId, posPin: demo.posPin } }, { onSuccess: refreshSession, onError: () => setError('The demo could not be opened. Please try again.') });
   };
   return <main className="noise app-shell flex min-h-[100dvh] items-center justify-center px-4 py-10">
     <div className="grid w-full max-w-5xl overflow-hidden rounded-[2rem] border border-border bg-card shadow-xl md:grid-cols-[.92fr_1.08fr]">
@@ -102,6 +109,7 @@ function AuthScreen({ needsSetup }: { needsSetup: boolean }) {
         <div className="mb-8 md:hidden"><Brand compact /></div>
         <div className="mb-8"><p className="mono text-[11px] uppercase tracking-[.18em] text-muted-foreground">{needsSetup ? 'First things first' : 'Welcome back'}</p><h2 className="display mt-2 text-3xl font-semibold">{needsSetup ? 'Set up your café' : 'Clock in, and get brewing.'}</h2><p className="mt-2 text-sm text-muted-foreground">{needsSetup ? 'Create the first administrator account to get started.' : 'Select your name and enter your staff PIN.'}</p></div>
         {error && <div className="mb-5"><Notice>{error}</Notice></div>}
+        {!needsSetup && demo && <div data-testid="panel-demo" className="mb-6 rounded-2xl border border-primary/30 bg-accent/50 p-4"><p className="text-sm font-semibold">Just looking around?</p><p className="mt-1 text-sm text-muted-foreground">Open the demo as {demo.fullName}. The PIN is <span className="mono font-semibold text-foreground">{demo.posPin}</span>.</p><Button data-testid="button-try-demo" type="button" className="mt-3 h-11 w-full" onClick={tryDemo} disabled={login.isPending}>{login.isPending ? 'Opening…' : 'Try the demo'}</Button></div>}
         {needsSetup ? <Form {...form}><form onSubmit={form.handleSubmit(submitSetup)} className="space-y-5">
           <FormField control={form.control} name="fullName" rules={{ required: 'Enter your name.' }} render={({ field }) => <FormItem><FormLabel>Your name</FormLabel><FormControl><Input data-testid="input-admin-name" placeholder="e.g. Morgan Lee" autoComplete="name" {...field} /></FormControl><FormMessage /></FormItem>} />
           <FormField control={form.control} name="posPin" rules={{ required: 'Choose a four-digit PIN.', pattern: { value: /^\d{4}$/, message: 'PIN must be exactly four digits.' } }} render={({ field }) => <FormItem><FormLabel>Administrator PIN</FormLabel><FormControl><Input data-testid="input-admin-pin" type="password" inputMode="numeric" maxLength={4} placeholder="••••" {...field} /></FormControl><FormMessage /></FormItem>} />
@@ -132,13 +140,13 @@ const navItems = [
   { href: '/', label: 'Checkout', icon: ShoppingCart },
   { href: '/orders', label: 'Orders', icon: ReceiptIcon },
   { href: '/customers', label: 'Customers', icon: Users },
-  { href: '/catalog', label: 'Catalog', icon: Package },
+  { href: '/catalog', label: 'Catalog', icon: Package, admin: true },
   { href: '/team', label: 'Team', icon: UserRound, admin: true },
   { href: '/automation', label: 'Automation', icon: Webhook, admin: true },
 ];
 function ReceiptIcon(props: React.ComponentProps<typeof ShoppingBag>) { return <ShoppingBag {...props} />; }
 
-function Shell({ children, session }: { children: React.ReactNode; session: { id: string; fullName: string; role: string } }) {
+function Shell({ children, session }: { children: React.ReactNode; session: { id: string; fullName: string; role: string; isDemo: boolean } }) {
   const [, setLocation] = useLocation();
   const qc = useQueryClient();
   const logout = useLogoutEmployee();
@@ -159,7 +167,7 @@ function Shell({ children, session }: { children: React.ReactNode; session: { id
         <div className="flex items-center gap-2 lg:hidden"><Brand compact /></div><div className="hidden text-sm text-muted-foreground lg:block">A good day to make someone's day.</div>
         <div className="flex items-center gap-3"><span className="hidden items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Service is live</span><div className="grid h-9 w-9 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground lg:hidden">{initials(session.fullName)}</div><Button className="hidden lg:inline-flex" variant="outline" size="sm" onClick={logoutNow} disabled={logout.isPending}><LogOut className="mr-2 h-4 w-4" />Sign out</Button></div>
       </header>
-      <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-8 sm:py-9"><div className="mb-4 flex gap-1 overflow-x-auto pb-2 lg:hidden">{navItems.filter((item) => !item.admin || session.role === 'Admin').map(({ href, label, icon: Icon }) => <Link key={href} href={href} data-testid={`mobile-nav-${label.toLowerCase()}`} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs ${window.location.pathname === href ? 'bg-primary text-primary-foreground' : 'bg-card text-muted-foreground'}`}><Icon className="h-3.5 w-3.5" />{label}</Link>)}</div>{children}</main>
+      <main className="mx-auto max-w-[1500px] px-4 py-6 sm:px-8 sm:py-9">{session.isDemo && <div className="mb-5"><Notice tone="info">You're in the demo. The data is made up, and your orders are deleted after about an hour.</Notice></div>}<div className="mb-4 flex gap-1 overflow-x-auto pb-2 lg:hidden">{navItems.filter((item) => !item.admin || session.role === 'Admin').map(({ href, label, icon: Icon }) => <Link key={href} href={href} data-testid={`mobile-nav-${label.toLowerCase()}`} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-xs ${window.location.pathname === href ? 'bg-primary text-primary-foreground' : 'bg-card text-muted-foreground'}`}><Icon className="h-3.5 w-3.5" />{label}</Link>)}</div>{children}</main>
       <footer className="mx-auto max-w-[1500px] px-4 pb-6 sm:px-8"><Credit /></footer>
     </div>
   </div>;
@@ -172,6 +180,7 @@ function PageHeading({ eyebrow, title, description, action }: { eyebrow: string;
 type CartLine = { key: string; product: Product; quantity: number; modifierIds: string[]; note: string };
 
 function Checkout() {
+  const isDemo = useIsDemo();
   const qc = useQueryClient();
   const productsQ = useListProducts();
   const modifiersQ = useListModifiers();
@@ -244,7 +253,7 @@ function Checkout() {
     </div>
     {customizing && <Modal title={customizing.name} subtitle={`Start with ${money(customizing.basePrice)} · ${customizing.category.toLowerCase()}`} onClose={() => setCustomizing(null)}>
       <div className="space-y-5">{modifiersQ.isLoading ? <LoadingRows count={2} /> : modifiersQ.isError ? <Notice>Could not load drink additions. Try again from the catalog.</Notice> : <div><Label className="mb-2 block">Make it yours</Label><div className="space-y-2">{modifiers.filter((modifier) => modifier.isActive).map((modifier) => { const checked = pickedModifiers.includes(modifier.id); return <button key={modifier.id} data-testid={`modifier-option-${modifier.id}`} onClick={() => setPickedModifiers((current) => checked ? current.filter((id) => id !== modifier.id) : [...current, modifier.id])} className={`flex w-full items-center justify-between rounded-xl border p-3 text-left ${checked ? 'border-primary bg-accent/50' : 'border-border hover:bg-muted/60'}`}><span className="flex items-center gap-3"><span className={`grid h-5 w-5 place-items-center rounded-md border ${checked ? 'border-primary bg-primary text-primary-foreground' : 'border-input'}`}>{checked && <Check className="h-3 w-3" />}</span><span className="text-sm">{modifier.name}</span></span><span className="mono text-xs text-muted-foreground">{modifier.additionalCost ? `+${money(modifier.additionalCost)}` : 'Included'}</span></button>; })}{modifiers.filter((modifier) => modifier.isActive).length === 0 && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">No add-ons available for now.</p>}</div></div>}
-        <div className="space-y-2"><Label htmlFor="barista-note">Barista note <span className="font-normal text-muted-foreground">· optional</span></Label><textarea id="barista-note" data-testid="input-barista-note" maxLength={500} placeholder="Decaf, oat milk, extra hot…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-20 w-full resize-y rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring" /></div>
+        {!isDemo && <div className="space-y-2"><Label htmlFor="barista-note">Barista note <span className="font-normal text-muted-foreground">· optional</span></Label><textarea id="barista-note" data-testid="input-barista-note" maxLength={500} placeholder="Decaf, oat milk, extra hot…" value={note} onChange={(e) => setNote(e.target.value)} className="min-h-20 w-full resize-y rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring" /></div>}
         <Button data-testid="button-add-to-order" className="h-12 w-full" onClick={addCustomized}>Add to order <span className="ml-auto">{money(customizing.basePrice + pickedModifiers.reduce((sum, id) => sum + (modifiers.find((m) => m.id === id)?.additionalCost ?? 0), 0))}</span></Button>
       </div>
     </Modal>}
@@ -252,6 +261,8 @@ function Checkout() {
 }
 
 function OrdersPage() {
+  const session = useGetCurrentSession({ query: { retry: false, queryKey: getGetCurrentSessionQueryKey() } }).data;
+  const canRefund = (order: Order) => !session?.isDemo || order.employeeId === session.id;
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'All' | 'Completed' | 'Refunded'>('All');
@@ -269,13 +280,14 @@ function OrdersPage() {
       <div className="mb-5 grid grid-cols-2 gap-3"><div className="rounded-xl bg-muted/70 p-3"><span className="mono text-[9px] uppercase tracking-wider text-muted-foreground">Customer</span><p className="mt-1 text-sm font-medium">{detail.customerName || 'Walk-in guest'}</p></div><div className="rounded-xl bg-muted/70 p-3"><span className="mono text-[9px] uppercase tracking-wider text-muted-foreground">Payment</span><p className="mt-1 text-sm font-medium">{detail.paymentMethod}</p></div></div>
       <div className="space-y-3">{detail.items.map((line) => <div key={line.id} data-testid={`detail-line-${line.id}`} className="flex justify-between gap-4 border-b border-border pb-3"><div><p className="text-sm font-semibold">{line.quantity} × {line.productName}</p>{line.modifiers.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{line.modifiers.map((mod) => mod.name).join(', ')}</p>}{line.baristaNotes && <p className="mt-1 text-xs italic text-muted-foreground">{line.baristaNotes}</p>}</div><span className="mono text-sm">{money(line.subtotal)}</span></div>)}</div>
       <div className="mt-5 flex items-center justify-between"><span className="font-medium">Total</span><span data-testid="text-order-total" className="display text-2xl">{money(detail.totalAmount)}</span></div>
-      {detail.status === 'Completed' ? <Button data-testid="button-refund-order" variant="outline" className="mt-5 w-full border-rose-300 text-rose-700 hover:bg-rose-50" onClick={() => doRefund(detail)} disabled={refund.isPending}><RotateCcw className="mr-2 h-4 w-4" />{refund.isPending ? 'Processing refund…' : 'Refund this order'}</Button> : <div className="mt-5 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">This order has been refunded.</div>}
+      {detail.status === 'Completed' ? !canRefund(detail) ? <div className="mt-5 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">In the demo, you can only refund orders placed by the demo account.</div> : <Button data-testid="button-refund-order" variant="outline" className="mt-5 w-full border-rose-300 text-rose-700 hover:bg-rose-50" onClick={() => doRefund(detail)} disabled={refund.isPending}><RotateCcw className="mr-2 h-4 w-4" />{refund.isPending ? 'Processing refund…' : 'Refund this order'}</Button> : <div className="mt-5 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">This order has been refunded.</div>}
     </Modal>}
   </div>;
 }
 function StatusBadge({ status }: { status: string }) { return <Badge data-testid={`status-${status.toLowerCase()}`} variant="outline" className={status === 'Completed' || status === 'Processed' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : status === 'Refunded' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-800'}>{status}</Badge>; }
 
 function CustomersPage() {
+  const isDemo = useIsDemo();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState(false);
@@ -294,11 +306,11 @@ function CustomersPage() {
     if (edit) update.mutate({ id: edit.id, data: { name, phoneNumber: phone, loyaltyPointsBalance: Math.max(0, Number(points) || 0) } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }); setDialog(false); }, onError: () => setError('Could not update this customer.') });
     else create.mutate({ data: { name, phoneNumber: phone } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: getListCustomersQueryKey() }); setDialog(false); }, onError: () => setError('Could not add this customer. Check their details.') });
   };
-  return <div className="page-enter"><PageHeading eyebrow="Regulars & rewards" title="Customers" description="Know your regulars. Make their next visit feel familiar." action={<Button data-testid="button-add-customer" onClick={openNew}><Plus className="mr-2 h-4 w-4" />Add customer</Button>} />
+  return <div className="page-enter"><PageHeading eyebrow="Regulars & rewards" title="Customers" description="Know your regulars. Make their next visit feel familiar." action={isDemo ? <span className="text-xs text-muted-foreground">View only in the demo</span> : <Button data-testid="button-add-customer" onClick={openNew}><Plus className="mr-2 h-4 w-4" />Add customer</Button>} />
     <div className="mb-5 grid grid-cols-2 gap-3 sm:max-w-lg"><div className="rounded-2xl border border-border bg-card p-4"><span className="mono text-[9px] uppercase tracking-wider text-muted-foreground">People in your book</span><p data-testid="text-customer-count" className="display mt-1 text-2xl">{customersQ.data?.length ?? '—'}</p></div><div className="rounded-2xl border border-border bg-card p-4"><span className="mono text-[9px] uppercase tracking-wider text-muted-foreground">Points on the counter</span><p className="display mt-1 text-2xl">{(customersQ.data ?? []).reduce((sum, customer) => sum + customer.loyaltyPointsBalance, 0).toLocaleString()}</p></div></div>
     <div className="relative mb-5 max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input data-testid="input-customers-search" className="pl-9" placeholder="Search name or phone…" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
     {customersQ.isLoading ? <LoadingRows /> : customersQ.isError ? <div className="space-y-3"><Notice>Could not load customers.</Notice><Button data-testid="button-retry-customers" variant="outline" onClick={() => customersQ.refetch()}>Try again</Button></div> : (customersQ.data ?? []).length === 0 ? <EmptyState title="Your regulars will show up here." detail={search ? 'No match yet. Try a different search.' : 'Add a customer to start tracking their visits and points.'} icon={Users} /> :
-      <div className="overflow-hidden rounded-2xl border border-border bg-card soft-shadow"><div className="hidden grid-cols-[1.4fr_1fr_.8fr_auto] border-b border-border bg-muted/60 px-5 py-3 mono text-[9px] uppercase tracking-wider text-muted-foreground sm:grid"><span>Customer</span><span>Phone</span><span>Loyalty balance</span><span>Manage</span></div>{(customersQ.data ?? []).map((customer) => <div key={customer.id} data-testid={`row-customer-${customer.id}`} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border px-4 py-4 last:border-0 sm:grid-cols-[1.4fr_1fr_.8fr_auto] sm:px-5"><div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{initials(customer.name)}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{customer.name}</p><p className="truncate text-xs text-muted-foreground sm:hidden">{customer.phoneNumber}</p></div></div><span className="hidden text-sm text-muted-foreground sm:block">{customer.phoneNumber}</span><span className="flex items-center gap-2 text-sm"><Gift className="h-4 w-4 text-primary" /><strong>{customer.loyaltyPointsBalance}</strong><span className="hidden text-muted-foreground md:inline">points</span></span><Button data-testid={`button-edit-customer-${customer.id}`} variant="outline" size="sm" onClick={() => openEdit(customer)}><Pencil className="mr-2 h-3.5 w-3.5" /><span className="hidden sm:inline">Edit</span></Button></div>)}</div>}
+      <div className="overflow-hidden rounded-2xl border border-border bg-card soft-shadow"><div className="hidden grid-cols-[1.4fr_1fr_.8fr_auto] border-b border-border bg-muted/60 px-5 py-3 mono text-[9px] uppercase tracking-wider text-muted-foreground sm:grid"><span>Customer</span><span>Phone</span><span>Loyalty balance</span><span>Manage</span></div>{(customersQ.data ?? []).map((customer) => <div key={customer.id} data-testid={`row-customer-${customer.id}`} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-border px-4 py-4 last:border-0 sm:grid-cols-[1.4fr_1fr_.8fr_auto] sm:px-5"><div className="flex min-w-0 items-center gap-3"><div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{initials(customer.name)}</div><div className="min-w-0"><p className="truncate text-sm font-semibold">{customer.name}</p><p className="truncate text-xs text-muted-foreground sm:hidden">{customer.phoneNumber}</p></div></div><span className="hidden text-sm text-muted-foreground sm:block">{customer.phoneNumber}</span><span className="flex items-center gap-2 text-sm"><Gift className="h-4 w-4 text-primary" /><strong>{customer.loyaltyPointsBalance}</strong><span className="hidden text-muted-foreground md:inline">points</span></span>{!isDemo && <Button data-testid={`button-edit-customer-${customer.id}`} variant="outline" size="sm" onClick={() => openEdit(customer)}><Pencil className="mr-2 h-3.5 w-3.5" /><span className="hidden sm:inline">Edit</span></Button>}</div>)}</div>}
     {dialog && <Modal title={edit ? 'Update customer' : 'Add a customer'} subtitle={edit ? 'Keep their details and rewards balance current.' : 'A name and number is all you need to start.'} onClose={() => setDialog(false)}>
       <form onSubmit={submit} className="space-y-4"><FormInput id="customer-name" label="Full name" value={name} onChange={setName} required placeholder="First and last name" /><FormInput id="customer-phone" label="Phone number" type="tel" value={phone} onChange={setPhone} required placeholder="(555) 000-0000" />{edit && <FormInput id="customer-points" label="Loyalty points balance" type="number" min="0" value={points} onChange={setPoints} required />} {error && <Notice>{error}</Notice>}<Button data-testid="button-save-customer" className="w-full" disabled={create.isPending || update.isPending}>{create.isPending || update.isPending ? 'Saving…' : edit ? 'Save changes' : 'Add customer'}</Button></form>
     </Modal>}
@@ -386,7 +398,7 @@ function AuthenticatedApp() {
   if (setupQ.data?.needsSetup) return <AuthScreen needsSetup />;
   if (sessionQ.isError || !sessionQ.data) return <AuthScreen needsSetup={false} />;
   const session = sessionQ.data;
-  return <Shell session={session}><RouterSwitch><Route path="/" component={Checkout} /><Route path="/orders" component={OrdersPage} /><Route path="/customers" component={CustomersPage} /><Route path="/catalog" component={CatalogPage} /><Route path="/team">{session.role === 'Admin' ? <TeamPage /> : <RestrictedPage />}</Route><Route path="/automation">{session.role === 'Admin' ? <AutomationPage /> : <RestrictedPage />}</Route><Route component={NotFound} /></RouterSwitch></Shell>;
+  return <Shell session={session}><RouterSwitch><Route path="/" component={Checkout} /><Route path="/orders" component={OrdersPage} /><Route path="/customers" component={CustomersPage} /><Route path="/catalog">{session.role === 'Admin' ? <CatalogPage /> : <RestrictedPage />}</Route><Route path="/team">{session.role === 'Admin' ? <TeamPage /> : <RestrictedPage />}</Route><Route path="/automation">{session.role === 'Admin' ? <AutomationPage /> : <RestrictedPage />}</Route><Route component={NotFound} /></RouterSwitch></Shell>;
 }
 function RestrictedPage() { return <div className="mx-auto max-w-lg py-20 text-center"><div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-accent text-primary"><LockKeyhole className="h-6 w-6" /></div><h1 className="display mt-5 text-3xl">Admin access only.</h1><p className="mt-2 text-sm text-muted-foreground">This part of the café is reserved for an administrator.</p></div>; }
 function App() { return <QueryClientProvider client={queryClient}><WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}><AuthenticatedApp /></WouterRouter></QueryClientProvider>; }

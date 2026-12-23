@@ -12,7 +12,8 @@ import { requireAdmin, requireEmployee } from "../middlewares/pos-auth";
 import { dispatchWebhookEvent, isOrderWebhookConfigured } from "../lib/webhooks";
 
 const router: IRouter = Router();
-router.use(requireEmployee, requireAdmin);
+// Scoped to this path: without it, the admin check also runs for every router mounted after this one.
+router.use("/automation", requireEmployee, requireAdmin);
 
 function eventDto(event: typeof automationEventsTable.$inferSelect) {
   return {

@@ -14,6 +14,8 @@ export * from './customer';
 export * from './customerInput';
 export * from './customerUpdate';
 export * from './dashboard';
+export * from './demoAccess';
+export * from './demoAccount';
 export * from './employee';
 export * from './employeeInput';
 export * from './employeeRole';

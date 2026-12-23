@@ -1,11 +1,13 @@
 import type { NextFunction, Request, Response } from "express";
 import { eq } from "drizzle-orm";
 import { db, employeesTable } from "@workspace/db";
+import { isDemoEmployee } from "../lib/demo";
 
 export type EmployeeContext = {
   id: string;
   fullName: string;
   role: "Admin" | "Barista";
+  isDemo: boolean;
 };
 
 declare global {
@@ -48,7 +50,21 @@ export async function requireEmployee(
     id: employee.id,
     fullName: employee.fullName,
     role: employee.role,
+    isDemo: isDemoEmployee(employee.id),
   };
+  next();
+}
+
+/** Stops demo visitors from changing shared data or entering personal details. */
+export function blockDemo(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (req.employee?.isDemo) {
+    res.status(403).json({ error: "This is turned off in the demo." });
+    return;
+  }
   next();
 }
 

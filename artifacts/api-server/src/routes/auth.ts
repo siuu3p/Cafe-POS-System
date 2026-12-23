@@ -7,6 +7,7 @@ import {
 } from "@workspace/db";
 import {
   GetCurrentSessionResponse,
+  GetDemoAccessResponse,
   GetSetupStatusResponse,
   GetStaffOptionsResponse,
   LoginEmployeeBody,
@@ -16,6 +17,8 @@ import {
   SetupAdministratorResponse,
 } from "@workspace/api-zod";
 import { requireEmployee } from "../middlewares/pos-auth";
+import { DEMO_EMPLOYEE_ID, DEMO_NAME, DEMO_PIN, ensureDemoEmployee, isDemoEmployee } from "../lib/demo";
+import { clearLoginFailures, isLoginBlocked, recordLoginFailure } from "../lib/login-limit";
 import { hashPin, verifyPin } from "../lib/pin";
 
 const router: IRouter = Router();
@@ -49,6 +52,15 @@ router.get("/auth/staff", async (_req, res): Promise<void> => {
     .where(eq(employeesTable.isActive, true))
     .orderBy(employeesTable.fullName);
   res.json(GetStaffOptionsResponse.parse(staff));
+});
+
+router.get("/auth/demo", async (_req, res): Promise<void> => {
+  const enabled = await ensureDemoEmployee();
+  res.json(
+    GetDemoAccessResponse.parse({
+      account: enabled ? { employeeId: DEMO_EMPLOYEE_ID, fullName: DEMO_NAME, posPin: DEMO_PIN } : null,
+    }),
+  );
 });
 
 router.post("/auth/setup", async (req, res): Promise<void> => {
@@ -87,6 +99,7 @@ router.post("/auth/setup", async (req, res): Promise<void> => {
       id: created.id,
       fullName: created.fullName,
       role: created.role,
+      isDemo: false,
     }),
   );
 });
@@ -95,6 +108,12 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   const parsed = LoginEmployeeBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const limitKey = `${req.ip}|${parsed.data.employeeId}`;
+  if (isLoginBlocked(limitKey)) {
+    res.status(429).json({ error: "Too many wrong PINs. Try again in 15 minutes." });
     return;
   }
 
@@ -109,16 +128,20 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     !employee.isActive ||
     !verifyPin(parsed.data.posPin, employee.posPinHash)
   ) {
+    // The demo PIN is public, so there is nothing to guess. Never lock visitors out of it.
+    if (!isDemoEmployee(parsed.data.employeeId)) recordLoginFailure(limitKey);
     res.status(401).json({ error: "The employee or PIN is incorrect." });
     return;
   }
 
+  clearLoginFailures(limitKey);
   setSession(res, employee.id);
   res.json(
     LoginEmployeeResponse.parse({
       id: employee.id,
       fullName: employee.fullName,
       role: employee.role,
+      isDemo: isDemoEmployee(employee.id),
     }),
   );
 });
@@ -129,6 +152,7 @@ router.get("/auth/me", requireEmployee, (req, res): void => {
       id: req.employee!.id,
       fullName: req.employee!.fullName,
       role: req.employee!.role,
+      isDemo: req.employee!.isDemo,
     }),
   );
 });

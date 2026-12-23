@@ -11,4 +11,5 @@ export interface SessionEmployee {
   id: string;
   fullName: string;
   role: EmployeeRole;
+  isDemo: boolean;
 }

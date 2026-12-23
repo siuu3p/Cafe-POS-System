@@ -24,6 +24,7 @@ On Render, create a new Blueprint from this repo. It reads `render.yaml`. Then s
 | `DATABASE_URL` | Your connection string from step 1 |
 | `SESSION_SECRET` | Generated automatically by the blueprint |
 | `ORDER_COMPLETED_WEBHOOK_URL` | Optional, an HTTPS endpoint such as n8n |
+| `DEMO_MODE` | Optional. `true` turns on the public demo sign-in (see below) |
 
 Other hosts work the same way. Use these commands:
 
@@ -34,6 +35,21 @@ Other hosts work the same way. Use these commands:
 ## 4. Create your admin right away
 
 **Do this the moment the service is live.** Until the first administrator exists, `/auth/setup` is open to anyone who finds the URL, and whoever submits it first becomes admin. Open the site and create your admin account before sharing the link.
+
+## Public demo sign-in (optional)
+
+Set `DEMO_MODE` to `true` and the sign-in screen shows a **Try the demo** button and the demo PIN. It appears once an administrator exists. No database change is needed.
+
+**Use it only with sample data.** Demo visitors can see your customers, their phone numbers and past orders.
+
+Demo visitors can place orders, refund demo orders, and view orders, customers and today's sales. They can't:
+
+- Open the catalog, team or automation pages
+- Add or edit customers, or save barista notes
+- Refund orders placed by other staff
+- Send orders to your webhook
+
+Demo orders are deleted about an hour after they are placed, and at most 100 can exist at once. To turn the demo off, remove the variable or set it to `false`, then restart.
 
 ## Running locally
 

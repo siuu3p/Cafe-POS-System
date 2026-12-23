@@ -20,3 +20,5 @@ services:
         sync: false
       - key: ORDER_COMPLETED_WEBHOOK_URL
         sync: false
+      - key: DEMO_MODE
+        sync: false

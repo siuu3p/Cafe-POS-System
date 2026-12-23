@@ -72,6 +72,17 @@ export interface SessionEmployee {
   id: string;
   fullName: string;
   role: EmployeeRole;
+  isDemo: boolean;
+}
+
+export interface DemoAccount {
+  employeeId: string;
+  fullName: string;
+  posPin: string;
+}
+
+export interface DemoAccess {
+  account: DemoAccount | null;
 }
 
 export interface AdministratorSetupInput {

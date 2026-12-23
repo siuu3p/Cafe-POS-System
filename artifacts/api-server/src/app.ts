@@ -7,6 +7,8 @@ import router from "./routes";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
+// Render sits behind a reverse proxy. Trust the first hop so req.ip is not the proxy itself.
+app.set("trust proxy", 1);
 const sessionSecret = process.env["SESSION_SECRET"];
 const frontendPath = path.resolve(__dirname, "../../cafe-pos/dist/public");
 

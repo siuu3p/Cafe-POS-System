@@ -35,6 +35,18 @@ export const GetStaffOptionsResponse = zod.array(GetStaffOptionsResponseItem)
 
 
 /**
+ * @summary Get the public demo sign-in, when the demo is on
+ */
+export const GetDemoAccessResponse = zod.object({
+  "account": zod.union([zod.object({
+  "employeeId": zod.string().uuid(),
+  "fullName": zod.string(),
+  "posPin": zod.string()
+}),zod.null()])
+})
+
+
+/**
  * @summary Create the first administrator
  */
 export const setupAdministratorBodyFullNameMax = 120;
@@ -50,7 +62,8 @@ export const SetupAdministratorBody = zod.object({
 export const SetupAdministratorResponse = zod.object({
   "id": zod.string().uuid(),
   "fullName": zod.string(),
-  "role": zod.enum(['Admin', 'Barista'])
+  "role": zod.enum(['Admin', 'Barista']),
+  "isDemo": zod.boolean()
 })
 
 
@@ -68,7 +81,8 @@ export const LoginEmployeeBody = zod.object({
 export const LoginEmployeeResponse = zod.object({
   "id": zod.string().uuid(),
   "fullName": zod.string(),
-  "role": zod.enum(['Admin', 'Barista'])
+  "role": zod.enum(['Admin', 'Barista']),
+  "isDemo": zod.boolean()
 })
 
 
@@ -78,7 +92,8 @@ export const LoginEmployeeResponse = zod.object({
 export const GetCurrentSessionResponse = zod.object({
   "id": zod.string().uuid(),
   "fullName": zod.string(),
-  "role": zod.enum(['Admin', 'Barista'])
+  "role": zod.enum(['Admin', 'Barista']),
+  "isDemo": zod.boolean()
 })
 
 

@@ -56,6 +56,18 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/StaffOption"
+  /auth/demo:
+    get:
+      operationId: getDemoAccess
+      tags: [auth]
+      summary: Get the public demo sign-in, when the demo is on
+      responses:
+        "200":
+          description: Demo account, or null when the demo is off
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DemoAccess"
   /auth/setup:
     post:
       operationId: setupAdministrator
@@ -563,7 +575,28 @@ components:
           type: string
         role:
           $ref: "#/components/schemas/EmployeeRole"
-      required: [id, fullName, role]
+        isDemo:
+          type: boolean
+      required: [id, fullName, role, isDemo]
+    DemoAccount:
+      type: object
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        posPin:
+          type: string
+      required: [employeeId, fullName, posPin]
+    DemoAccess:
+      type: object
+      properties:
+        account:
+          oneOf:
+            - $ref: "#/components/schemas/DemoAccount"
+            - type: "null"
+      required: [account]
     AdministratorSetupInput:
       type: object
       properties:

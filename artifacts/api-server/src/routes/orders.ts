@@ -20,6 +20,7 @@ import {
   RefundOrderResponse,
 } from "@workspace/api-zod";
 import { requireEmployee } from "../middlewares/pos-auth";
+import { isDemoEmployee, isDemoOrderLimitReached } from "../lib/demo";
 import { dispatchWebhookEvent } from "../lib/webhooks";
 
 const router: IRouter = Router();
@@ -186,6 +187,11 @@ router.post("/orders", async (req, res): Promise<void> => {
     return;
   }
 
+  if (req.employee!.isDemo && (await isDemoOrderLimitReached())) {
+    res.status(429).json({ error: "The demo is full right now. Please try again within the hour." });
+    return;
+  }
+
   const productIds = [...new Set(parsed.data.items.map((item) => item.productId))];
   const modifierIds = [...new Set(parsed.data.items.flatMap((item) => item.modifierIds))];
   const products = await db.select().from(productsTable).where(inArray(productsTable.id, productIds));
@@ -238,6 +244,9 @@ router.post("/orders", async (req, res): Promise<void> => {
   const money = (cents: number) => (cents / 100).toFixed(2);
   const now = new Date();
   const employee = req.employee!;
+  // Other visitors can see demo orders, so free text is not kept.
+  const noteFor = (item: (typeof pricedItems)[number]) =>
+    employee.isDemo ? "" : (item.baristaNotes?.trim() ?? "");
 
   const { eventId, orderId } = await db.transaction(async (tx) => {
     const [order] = await tx
@@ -262,7 +271,7 @@ router.post("/orders", async (req, res): Promise<void> => {
           quantity: item.quantity,
           unitPrice: money(item.unitCents),
           subtotal: money(item.subtotalCents),
-          baristaNotes: item.baristaNotes?.trim() ?? "",
+          baristaNotes: noteFor(item),
         })
         .returning();
       orderLines.push(line);
@@ -275,6 +284,9 @@ router.post("/orders", async (req, res): Promise<void> => {
         );
       }
     }
+
+    // Demo orders are not real sales, so they never reach the webhook.
+    if (employee.isDemo) return { eventId: null, orderId: order.id };
 
     const payload = {
       event: "order.completed",
@@ -296,7 +308,7 @@ router.post("/orders", async (req, res): Promise<void> => {
           quantity: item.quantity,
           unitPrice: Number(money(item.unitCents)),
           subtotal: Number(money(item.subtotalCents)),
-          baristaNotes: item.baristaNotes?.trim() ?? "",
+          baristaNotes: noteFor(item),
           modifiers: item.modifiers.map((modifier) => ({
             id: modifier.id,
             name: modifier.name,
@@ -317,7 +329,7 @@ router.post("/orders", async (req, res): Promise<void> => {
     return { eventId: event.id, orderId: order.id };
   });
 
-  await dispatchWebhookEvent(eventId);
+  if (eventId) await dispatchWebhookEvent(eventId);
   const completedOrder = await loadOrder(orderId);
   if (!completedOrder) {
     res.status(500).json({ error: "The order was saved but could not be loaded." });
@@ -339,6 +351,10 @@ router.post("/orders/:id/refund", async (req, res): Promise<void> => {
     .limit(1);
   if (!order) {
     res.status(404).json({ error: "Order not found." });
+    return;
+  }
+  if (req.employee!.isDemo && !isDemoEmployee(order.employeeId)) {
+    res.status(403).json({ error: "In the demo, you can only refund demo orders." });
     return;
   }
   if (order.status === "Refunded") {

@@ -27,6 +27,7 @@ import type {
   CustomerInput,
   CustomerUpdate,
   Dashboard,
+  DemoAccess,
   Employee,
   EmployeeInput,
   EmployeeUpdate,
@@ -299,6 +300,83 @@ export function useGetStaffOptions<TData = Awaited<ReturnType<typeof getStaffOpt
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetStaffOptionsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDemoAccessUrl = () => {
+
+
+
+
+  return `/api/auth/demo`
+}
+
+/**
+ * @summary Get the public demo sign-in, when the demo is on
+ */
+export const getDemoAccess = async ( options?: Parameters<typeof customFetch>[1]): Promise<DemoAccess> => {
+
+  return customFetch<DemoAccess>(getGetDemoAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDemoAccessQueryKey = () => {
+    return [
+    `/api/auth/demo`
+    ] as const;
+    }
+
+
+export const getGetDemoAccessQueryOptions = <TData = Awaited<ReturnType<typeof getDemoAccess>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDemoAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDemoAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDemoAccess>>> = ({ signal }) => getDemoAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDemoAccess>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetDemoAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getDemoAccess>>>
+export type GetDemoAccessQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the public demo sign-in, when the demo is on
+ */
+
+export function useGetDemoAccess<TData = Awaited<ReturnType<typeof getDemoAccess>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDemoAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetDemoAccessQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

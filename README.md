@@ -20,6 +20,7 @@ Screenshots use sample data (made-up products, customers, and orders).
 - Build orders from the product catalog, including modifiers (size, add-ons)
 - Attach a customer and payment method, then complete the order
 - Look up past orders and issue refunds
+- See today's order count and sales at checkout
 
 **For administrators**
 - Manage employees and their PINs
@@ -50,6 +51,7 @@ When an order is completed, the app sends an `order.completed` event to the HTTP
 **Security and data choices**
 - Staff PINs are stored as salted scrypt hashes, never as plain text
 - Sessions use signed, HTTP-only cookies
+- Five wrong PINs in a row block that sign-in for 15 minutes
 - Prices are calculated on the server from the current catalog, never taken from the browser
 
 ## Project structure
@@ -74,6 +76,10 @@ pnpm --filter @workspace/cafe-pos run dev
 ```
 
 On first use, the app asks you to create the first administrator account.
+
+## Demo sign-in
+
+With `DEMO_MODE=true`, visitors can open the app as a demo barista without asking for a PIN. The demo has no admin access and its orders are deleted after about an hour. See [DEPLOY.md](DEPLOY.md) for the details.
 
 ## Deploy
 
