@@ -38,7 +38,7 @@ Other hosts work the same way. Use these commands:
 
 ## Public demo sign-in (optional)
 
-Set `DEMO_MODE` to `true` and the sign-in screen shows a **Try the demo** button and the demo PIN. It appears once an administrator exists. No database change is needed.
+Set `DEMO_MODE` to `true` and the sign-in screen shows a **Try the demo** button and the demo PIN. It appears once an administrator exists. No database change is needed. If the menu, add-ons and customer list are all empty, a small sample set is added.
 
 **Use it only with sample data.** Demo visitors can see your customers, their phone numbers and past orders.
 

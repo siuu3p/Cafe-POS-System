@@ -1,5 +1,6 @@
 import { and, count, eq, lt } from "drizzle-orm";
 import { db, employeesTable, ordersTable } from "@workspace/db";
+import { seedDemoData } from "./demo-data";
 import { hashPin } from "./pin";
 
 // A fixed ID marks the demo account, so no database change is needed.
@@ -45,6 +46,7 @@ export async function ensureDemoEmployee(): Promise<boolean> {
     .insert(employeesTable)
     .values({ id: DEMO_EMPLOYEE_ID, ...account })
     .onConflictDoUpdate({ target: employeesTable.id, set: account });
+  await seedDemoData();
   ready = true;
   return true;
 }
